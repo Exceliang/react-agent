@@ -41,14 +41,15 @@ async def run_one_tool(tool_call):
     except Exception as e:
         return {"role":"tool","tool_call_id":tool_call.id,"content":f"工具执行出错{e}"}
 
-async def main():
+async def run_agent(query:str, max_steps:int=5):
     messages=[
-         {"role":"system","content":"你是一个智能agent，可以根据需要使用工具，输出结果。"},
-         {"role":"user","content":"计算3268*1989，看看.env有什么，搜索天气。"}
+            {"role":"system","content":"你是一个智能agent，可以根据需要使用工具，输出结果。"},
+            {"role":"user", "content": query},
     ]
     step=0
-    max_steps=5
+    
     while step<max_steps:
+        yield {"event":"step_start", "data": step+1 }
         response=await client.chat.completions.create(
                     model="deepseek-ai/DeepSeek-V4-Flash",
                     messages=messages,
@@ -61,11 +62,26 @@ async def main():
 
 
         if not msg.tool_calls:
-            print(msg.content)
+            yield {"event":"final_answer", "data":msg.content}
             break
         else:
+            yield {"event": "tool_start", "data": [tc.function.name for tc in msg.tool_calls]}
             tasks = [run_one_tool(tc) for tc in msg.tool_calls]
             results = await asyncio.gather(*tasks)
+            yield {"event":"tool_end", "data":results}
             messages.extend(results)
         step+=1
+    else: yield {"event": "error", "data": "达到最大执行步数限制"}
+async def main():
+    async for event in run_agent("计算3268*1989，看看.env有什么，搜索天气。"):
+        if event["event"] == "step_start":
+            print(event["data"])
+        elif event["event"] == "tool_start":
+            print(event["data"])
+        elif event["event"] == "tool_end":
+            print(event["data"])
+        elif event["event"] == "final_answer":
+            print(event["data"])
+        elif event["event"] == "error":
+            print(event["data"])
 asyncio.run(main())
