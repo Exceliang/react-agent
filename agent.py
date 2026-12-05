@@ -87,4 +87,3 @@ async def main():
             print(event["data"])
         elif event["event"] == "error":
             print(event["data"])
-asyncio.run(main())
