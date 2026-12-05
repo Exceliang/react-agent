@@ -1,11 +1,10 @@
-import math
 import os
-from pydantic import Field, BaseModel
 from openai import AsyncOpenAI
 import asyncio
 from dotenv import load_dotenv
 from tools import tool, tools, tool_registry
 import inspect
+import httpx
 
 load_dotenv()
 
@@ -16,9 +15,13 @@ def multiplier(x:float, y:float):
 def read_dir(dir_path:str):
     return os.listdir(dir_path)
 @tool
-async def slow_search(query:str):
-    await asyncio.sleep(5)
-    return f"搜索完成：{query}"
+async def get_url(url:str):
+    """请求指定 URL 并返回网页文本内容"""
+    async with httpx.AsyncClient() as client:
+        response = await client.get(url, follow_redirects=True)
+        response.raise_for_status()
+        return response.text[0:1000]
+    
 
 client=AsyncOpenAI(
     api_key=os.environ.get("api_key"),
@@ -73,7 +76,7 @@ async def run_agent(query:str, max_steps:int=5):
         step+=1
     else: yield {"event": "error", "data": "达到最大执行步数限制"}
 async def main():
-    async for event in run_agent("计算3268*1989，看看.env有什么，搜索天气。"):
+    async for event in run_agent("帮我同时抓取 [https://www.example.com](https://www.example.com) 和 [https://httpbin.org/delay/5](https://httpbin.org/delay/5) 的内容，并总结结果"):
         if event["event"] == "step_start":
             print(event["data"])
         elif event["event"] == "tool_start":
